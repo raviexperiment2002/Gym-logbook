@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111827">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Gym Logbook</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#151d30;--panel2:#202b42;--line:#2c3851;--txt:#f4f6fb;--muted:#aab5c8;--accent:#8bdbb0;--danger:#ff8e8e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+header{padding:22px 18px 14px;position:sticky;top:0;background:#0b1020ed;backdrop-filter:blur(12px);z-index:2;border-bottom:1px solid var(--line)}
+h1{font-size:22px;margin:0} .sub{color:var(--muted);font-size:12px;margin-top:4px}
+main{max-width:720px;margin:auto;padding:16px 14px 90px}
+.row{display:flex;gap:9px;align-items:center}.between{justify-content:space-between}
+button,input,select{font:inherit}button{border:0;border-radius:12px;padding:11px 14px;background:var(--accent);color:#102018;font-weight:700;cursor:pointer}
+button.secondary{background:var(--panel2);color:var(--txt);border:1px solid var(--line)}
+button.danger{background:#49252d;color:#ffd6d6}
+input,select{width:100%;background:#0f1728;border:1px solid var(--line);border-radius:10px;color:var(--txt);padding:11px;min-width:0}
+label{display:block;color:var(--muted);font-size:12px;margin:10px 0 5px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0}
+h2{font-size:17px;margin:0 0 10px}.muted{color:var(--muted)}.tiny{font-size:12px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.setrow{display:grid;grid-template-columns:34px 1fr 1fr 34px;gap:7px;align-items:center;margin:8px 0}
+.setrow.timed{grid-template-columns:34px 1fr 34px}
+.setno{color:var(--muted);text-align:center}
+.exercise-title{font-weight:750;font-size:16px}
+.stat{background:var(--panel2);padding:10px;border-radius:12px;flex:1}
+.stat b{font-size:20px;display:block}
+hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+.hidden{display:none!important}
+nav{position:fixed;bottom:0;left:0;right:0;background:#111827f2;border-top:1px solid var(--line);display:flex;justify-content:center;gap:10px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));z-index:3}
+nav button{flex:1;max-width:220px}
+.timer{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;text-align:center;margin:8px}
+.empty{text-align:center;padding:25px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header><h1>🏋️ Gym Logbook</h1><div class="sub">Your workouts, sets and timed holds — saved on this device</div></header>
+<main>
+<section id="workoutView">
+  <div class="row between"><div><div class="tiny">WORKOUT DATE</div><input id="workoutDate" type="date" style="width:auto;margin-top:5px"></div><button id="newWorkout" class="secondary">＋ New workout</button></div>
+  <div class="card">
+    <div class="row between"><h2>Workout summary</h2><span class="tiny" id="summaryDate"></span></div>
+    <div class="row"><div class="stat"><b id="exerciseCount">0</b><span class="tiny">Exercises</span></div><div class="stat"><b id="setCount">0</b><span class="tiny">Sets</span></div></div>
+  </div>
+  <div id="exerciseList"></div>
+  <div class="card">
+    <h2>Add exercise</h2>
+    <label for="exerciseName">Exercise name</label><input id="exerciseName" placeholder="e.g. Bench press, Dead hang">
+    <label>Entry type</label><select id="exerciseType"><option value="weights">Weight + reps</option><option value="time">Timed exercise</option></select>
+    <div class="row" style="margin-top:12px"><button id="addExercise" style="flex:1">Add exercise</button></div>
+  </div>
+</section>
+<section id="historyView" class="hidden">
+  <h2>Workout history</h2><div id="historyList"></div>
+</section>
+<section id="backupView" class="hidden">
+  <h2>Backup & restore</h2>
+  <div class="card"><b>Device storage</b><p class="tiny">Workouts are automatically saved in this browser on this phone.</p><button id="exportBtn">Download backup file</button></div>
+  <div class="card"><b>Restore backup</b><p class="tiny">Choose a previously downloaded Gym Logbook JSON backup.</p><input id="importFile" type="file" accept="application/json"><button id="importBtn" class="secondary" style="margin-top:10px">Restore backup</button></div>
+  <div class="card"><b>Cloud backup</b><p class="tiny">Automatic cloud sync is not connected yet. For now, download a backup and save it to Google Drive. Cloud sync needs a private cloud account/configuration before it can be enabled.</p></div>
+</section>
+</main>
+<nav><button id="tabWorkout">Workout</button><button id="tabHistory" class="secondary">History</button><button id="tabBackup" class="secondary">Backup</button></nav>
+<script>
+const $=id=>document.getElementById(id);
+const today=()=>new Date().toISOString().slice(0,10);
+let data=JSON.parse(localStorage.getItem('gymLogbookData')||'{"workouts":[]}');
+let currentDate=today(), timerState={};
+function save(){localStorage.setItem('gymLogbookData',JSON.stringify(data));render()}
+function workout(date=currentDate){let w=data.workouts.find(x=>x.date===date);if(!w){w={date,exercises:[]};data.workouts.push(w);data.workouts.sort((a,b)=>b.date.localeCompare(a.date));}return w}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function render(){
+ $('workoutDate').value=currentDate;$('summaryDate').textContent=currentDate;
+ let w=workout();$('exerciseCount').textContent=w.exercises.length;
+ $('setCount').textContent=w.exercises.reduce((n,e)=>n+e.sets.length,0);
+ $('exerciseList').innerHTML=w.exercises.length?w.exercises.map((e,ei)=>`
+ <div class="card"><div class="row between"><div><div class="exercise-title">${esc(e.name)}</div><div class="tiny">${e.type==='time'?'Timed exercise':'Weight + reps'}</div></div><button class="danger" onclick="removeExercise(${ei})">×</button></div>
+ ${e.sets.map((s,si)=>e.type==='time'?`<div class="setrow timed"><span class="setno">${si+1}</span><input type="number" min="0" step="1" placeholder="Seconds" value="${s.seconds??''}" onchange="updateSet(${ei},${si},'seconds',this.value)"><button class="secondary" onclick="startStopwatch(${ei},${si})">▶</button></div>
+ <div class="tiny" id="timer-${ei}-${si}">Enter time manually or use stopwatch</div>`:
+ `<div class="setrow"><span class="setno">${si+1}</span><input type="number" min="0" step="0.5" placeholder="Weight (kg)" value="${s.weight??''}" onchange="updateSet(${ei},${si},'weight',this.value)"><input type="number" min="0" step="1" placeholder="Reps" value="${s.reps??''}" onchange="updateSet(${ei},${si},'reps',this.value)"><button class="secondary" onclick="removeSet(${ei},${si})">×</button></div>`).join('')}
+ <div class="row" style="margin-top:10px"><button class="secondary" onclick="addSet(${ei})">＋ Add set</button></div></div>`).join(''):'<div class="empty">No exercises yet. Add your first exercise below.</div>';
+}
+window.addSet=i=>{workout().exercises[i].sets.push({});save()};
+window.removeSet=(i,j)=>{workout().exercises[i].sets.splice(j,1);save()};
+window.removeExercise=i=>{if(confirm('Delete this exercise and its sets?')){workout().exercises.splice(i,1);save()}};
+window.updateSet=(i,j,k,v)=>{workout().exercises[i].sets[j][k]=v===''?'':Number(v);localStorage.setItem('gymLogbookData',JSON.stringify(data));};
+window.startStopwatch=(i,j)=>{
+ const key=i+'-'+j, el=$('timer-'+key);if(timerState[key]){clearInterval(timerState[key].id);const sec=Math.floor((Date.now()-timerState[key].start)/1000);workout().exercises[i].sets[j].seconds=sec;delete timerState[key];save();return}
+ let start=Date.now();el.textContent='00:00';let id=setInterval(()=>{let s=Math.floor((Date.now()-start)/1000);el.textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')+' • Tap ▶ to stop and save'},250);timerState[key]={id,start};el.textContent='00:00 • Tap ▶ to stop and save';
+};
+$('addExercise').onclick=()=>{let name=$('exerciseName').value.trim();if(!name){alert('Enter an exercise name');return}workout().exercises.push({name,type:$('exerciseType').value,sets:[{}]});$('exerciseName').value='';save()};
+$('workoutDate').onchange=e=>{currentDate=e.target.value||today();render()};
+$('newWorkout').onclick=()=>{currentDate=today();workout();save()};
+function show(which){['workout','history','backup'].forEach(x=>{$(x+'View').classList.toggle('hidden',x!==which);$('tab'+x[0].toUpperCase()+x.slice(1)).classList.toggle('secondary',x!==which)});if(which==='history')renderHistory()}
+$('tabWorkout').onclick=()=>show('workout');$('tabHistory').onclick=()=>show('history');$('tabBackup').onclick=()=>show('backup');
+function renderHistory(){let list=[...data.workouts].sort((a,b)=>b.date.localeCompare(a.date));$('historyList').innerHTML=list.length?list.map(w=>`<div class="card"><div class="row between"><b>${w.date}</b><button class="secondary" onclick="openWorkout('${w.date}')">Open</button></div><div class="tiny">${w.exercises.length} exercises · ${w.exercises.reduce((n,e)=>n+e.sets.length,0)} sets</div><div class="tiny">${w.exercises.map(e=>esc(e.name)).join(' · ')}</div></div>`).join(''):'<div class="empty">Your saved workouts will appear here.</div>'}
+window.openWorkout=d=>{currentDate=d;show('workout');render()};
+$('exportBtn').onclick=()=>{let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='gym-logbook-backup-'+today()+'.json';a.click();URL.revokeObjectURL(a.href)};
+$('importBtn').onclick=async()=>{let f=$('importFile').files[0];if(!f){alert('Choose a backup file first');return}try{let obj=JSON.parse(await f.text());if(!Array.isArray(obj.workouts))throw Error();if(confirm('Restore this backup? It will replace the workouts currently on this device.')){data=obj;save();alert('Backup restored')}}catch(e){alert('This does not look like a valid Gym Logbook backup.')}};
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+workout();render();
+</script>
+</body></html>
